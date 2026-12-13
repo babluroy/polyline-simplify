@@ -8,7 +8,7 @@
     "type": "git",
     "url": "git+https://github.com/babluroy/polyline-simplify.git"
   },
-  "homepage": "https://github.com/babluroy/polyline-simplify#readme",
+  "homepage": "https://polyline-simplify-demo.netlify.app/",
   "bugs": {
     "url": "https://github.com/babluroy/polyline-simplify/issues"
   },

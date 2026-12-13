@@ -2,6 +2,8 @@
 
 A fast, zero-dependency JavaScript library to reduce the number of points in a polyline while keeping its shape.
 
+**[Live Demo](https://polyline-simplify-demo.netlify.app/)**
+
 Built on top of [Simplify.js](https://github.com/mourner/simplify-js), `polyline-simplify` adds three practical features for maps and GPS routes:
 
 - **Zoom-aware simplification** — automatically shows fewer points when zoomed out and more detail when zoomed in.
@@ -186,6 +188,10 @@ export default function RouteMap({ rawRoute, stopIndices = [] }) {
 }
 ```
 
+### 3. Angular + Google Maps (`@angular/google-maps`)
+
+See the [Angular + Google Maps integration guide](https://polyline-simplify-demo.netlify.app/docs/angular-google-maps) for setup instructions and live examples.
+
 ### Using with Leaflet
 
 Leaflet also accepts `{ lat, lng }` directly:
@@ -330,6 +336,8 @@ For planar/meter coordinates (e.g., EPSG:3857, UTM, or canvas pixels), pass `{ x
 ---
 
 ## Migrating from `simplify-js`
+
+See the full [Migrate from simplify-js guide](https://polyline-simplify-demo.netlify.app/docs/migrate-from-simplify-js) for details and examples.
 
 1. Swap the package import:
 
