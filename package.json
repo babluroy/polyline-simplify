@@ -1,38 +1,48 @@
 {
-  "name": "simplify-js",
-  "version": "1.2.4",
-  "description": "A high-performance JavaScript 2D/3D polyline simplification library",
-  "homepage": "http://mourner.github.com/simplify-js/",
-  "author": "Vladimir Agafonkin",
+  "name": "polyline-simplify",
+  "version": "1.0.0",
+  "description": "Lightweight, dependency-free JavaScript polyline simplification library extending Simplify.js with zoom-aware simplification, mandatory waypoint preservation, and maxPoints limits.",
   "license": "BSD-2-Clause",
   "keywords": [
-    "math",
-    "geometry",
     "polyline",
-    "simplification"
+    "simplify",
+    "simplification",
+    "douglas-peucker",
+    "ramer-douglas-peucker",
+    "zoom",
+    "mercator",
+    "gis",
+    "geometry",
+    "maps"
   ],
-  "repository": {
-    "type": "git",
-    "url": "git://github.com/mourner/simplify-js.git"
+  "main": "./simplify.js",
+  "module": "./index.mjs",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./index.d.mts",
+        "default": "./index.mjs"
+      },
+      "require": {
+        "types": "./index.d.ts",
+        "default": "./simplify.js"
+      }
+    }
   },
-  "main": "simplify.js",
   "files": [
+    "simplify.js",
+    "index.mjs",
     "index.d.ts",
-    "simplify.js"
+    "index.d.mts",
+    "README.md",
+    "LICENSE"
   ],
-  "types": "index.d.ts",
-  "devDependencies": {
-    "benchmark": "^2.1.4",
-    "faucet": "0.0.1",
-    "jshint": "^2.11.0",
-    "tape": "^4.13.0"
+  "engines": {
+    "node": ">=18.0.0"
   },
   "scripts": {
-    "test": "jshint simplify.js test/test.js && node test/test.js | faucet"
-  },
-  "jshintConfig": {
-    "quotmark": "single",
-    "trailing": true,
-    "unused": true
+    "test": "node --test test/polyline-simplify.test.js test/esm.test.mjs",
+    "bench": "node --expose-gc bench/bench.js"
   }
 }
