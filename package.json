@@ -2,7 +2,16 @@
   "name": "polyline-simplify",
   "version": "1.0.0",
   "description": "Lightweight, dependency-free JavaScript polyline simplification library extending Simplify.js with zoom-aware simplification, mandatory waypoint preservation, and maxPoints limits.",
+  "author": "babluroy",
   "license": "BSD-2-Clause",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/babluroy/polyline-simplify.git"
+  },
+  "homepage": "https://github.com/babluroy/polyline-simplify#readme",
+  "bugs": {
+    "url": "https://github.com/babluroy/polyline-simplify/issues"
+  },
   "keywords": [
     "polyline",
     "simplify",

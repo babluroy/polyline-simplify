@@ -1,14 +1,14 @@
 # polyline-simplify
 
-A lightweight, zero-dependency, backward-compatible JavaScript polyline simplification library built on top of [Simplify.js](https://github.com/mourner/simplify-js) by Vladimir Agafonkin.
+A fast, zero-dependency JavaScript library to reduce the number of points in a polyline while keeping its shape.
 
-`polyline-simplify` preserves the fast Radial Distance + Ramer-Douglas-Peucker (RDP) core of Simplify.js while adding three practical features for mapping and GPS applications:
+Built on top of [Simplify.js](https://github.com/mourner/simplify-js), `polyline-simplify` adds three practical features for maps and GPS routes:
 
-- **Zoom-aware simplification**: Automatically adapts simplification detail to map zoom levels using Web Mercator pixel projection (or projected planar coordinates).
-- **Preserve important points**: Guarantees survival of mandatory indices (waypoints, checkpoints, intersections, landmarks) integrated directly into the simplification segments.
-- **Maximum point limit (`maxPoints`)**: Enforces a hard upper bound on output size using geometric priority-queue RDP rather than naive slicing or uniform sampling.
-- **100% backward-compatible**: Drop-in replacement for `simplify-js` positional calls `simplify(points, tolerance, highQuality)`.
-- **Dual CJS & ESM + TypeScript**: Works in Node.js, browsers, and Web Workers with zero runtime dependencies.
+- **Zoom-aware simplification** — automatically shows fewer points when zoomed out and more detail when zoomed in.
+- **Keep important points** — always keep specific stops, turns, or checkpoints (`preserveIndices`).
+- **Cap total points** — guarantee the result has at most `maxPoints` points without breaking the route shape.
+- **Drop-in replacement for `simplify-js`** — existing `simplify(points, tolerance, highQuality)` calls work unchanged.
+- **Works everywhere** — ESM, CommonJS, TypeScript, Node.js, browsers, and Web Workers with zero dependencies.
 
 ---
 
@@ -22,188 +22,255 @@ npm install polyline-simplify
 
 ## Quick Start
 
-### ES Modules
+### With GPS Coordinates (`{ lat, lng }`)
 
 ```js
 import simplify from 'polyline-simplify';
 
-const simplified = simplify(routeCoordinates, {
-    zoom: 14,
-    pixelTolerance: 1.5,
-    preserveIndices: [0, 100, 500, 999],
-    maxPoints: 2000
+const route = [
+  { lat: 37.7749, lng: -122.4194 },
+  { lat: 37.7751, lng: -122.4180 },
+  { lat: 37.7760, lng: -122.4150 },
+  // ...hundreds or thousands of GPS points
+];
+
+const simplified = simplify(route, {
+  zoom: 14,
+  pixelTolerance: 1.5
 });
 ```
 
-### CommonJS
+### With Plain `{ x, y }` Points (Classic Mode)
 
 ```js
-const simplify = require('polyline-simplify');
-
-const simplified = simplify(points, 5);
-```
-
----
-
-## Usage Examples
-
-### 1. Original Simplify.js Compatibility
-
-Existing positional calls continue to work identically:
-
-```js
+// ES Modules
 import simplify from 'polyline-simplify';
+
+// Or CommonJS:
+// const simplify = require('polyline-simplify');
 
 const points = [
-    { x: 0, y: 0 },
-    { x: 1, y: 0.2 },
-    { x: 2, y: 5 },
-    { x: 3, y: 0.1 },
-    { x: 4, y: 0 }
+  { x: 0, y: 0 },
+  { x: 1, y: 0.2 },
+  { x: 2, y: 5 },
+  { x: 3, y: 0.1 },
+  { x: 4, y: 0 }
 ];
 
-// Default tolerance = 1, highQuality = false
-const a = simplify(points);
-
-// Custom tolerance
-const b = simplify(points, 2.5);
-
-// High-quality mode (skips radial-distance pre-processing, runs pure RDP)
-const c = simplify(points, 2.5, true);
+const simplified = simplify(points, 1.5);
 ```
 
-### 2. Zoom-Aware Simplification
-
-Lower zoom levels simplify more aggressively; higher zoom levels preserve finer geographic details.
-
-```js
-import simplify from 'polyline-simplify';
-
-// Geographic coordinates: { x: lng, y: lat } or { lat, lng } or { lat, lon }
-const gpsRoute = [
-    { lat: 37.7749, lng: -122.4194 },
-    { lat: 37.7751, lng: -122.4180 },
-    // ...
-];
-
-const overview = simplify(gpsRoute, {
-    zoom: 8,
-    pixelTolerance: 1.5
-});
-
-const streetLevel = simplify(gpsRoute, {
-    zoom: 16,
-    pixelTolerance: 1.5,
-    minZoom: 4,
-    maxZoom: 18
-});
-```
-
-### 3. Preserving Important Points
-
-Ensure start/end points, delivery stops, or waypoints are never dropped. Mandatory points are integrated into the simplification process by simplifying each segment between consecutive mandatory points independently.
-
-```js
-const simplified = simplify(points, {
-    tolerance: 5,
-    preserveIndices: [0, 120, 350, 720, 999]
-});
-```
-
-- First (`0`) and last (`points.length - 1`) points are always preserved.
-- Duplicate indices are safely deduplicated; out-of-order indices are sorted internally without mutating your array.
-- Invalid or out-of-range indices throw descriptive `TypeError` / `RangeError`.
-
-### 4. Maximum Point Limit (`maxPoints`)
-
-Bound output size while preserving route geometry using top-down priority-queue Ramer-Douglas-Peucker:
-
-```js
-// First simplifies with tolerance=2, then reduces further to <= 2000 points if needed
-const capped = simplify(largeGpsTrace, {
-    tolerance: 2,
-    maxPoints: 2000
-});
-
-// Or reduce directly to at most 500 geometrically important points
-const directCap = simplify(largeGpsTrace, {
-    maxPoints: 500
-});
-```
-
-> **Note:** If the number of mandatory points (first + last + unique `preserveIndices`) exceeds `maxPoints`, `simplify` throws a descriptive `RangeError` instead of silently discarding mandatory points.
-
-### 5. Combining All Three Features
-
-```js
-import simplify from 'polyline-simplify';
-
-const simplifiedRoute = simplify(routeCoordinates, {
-    zoom: 14,
-    pixelTolerance: 1.5,
-    preserveIndices: [0, 100, 500, 999],
-    maxPoints: 2000
-});
-```
+> Your original point objects are returned as-is (not cloned), so any extra properties on your points (like timestamps or metadata) are preserved.
 
 ---
 
-## Map Library Integrations
+## Using with Google Maps
 
-### Google Maps Integration Example
+`polyline-simplify` accepts `{ lat, lng }` objects directly, which matches Google Maps' `LatLngLiteral` format.
 
-Google Maps `LatLngLiteral` objects (`{ lat, lng }`) work directly in `'geographic'` mode without converting keys:
+### 1. Google Maps JavaScript API (`@googlemaps/js-api-loader`)
+
+Install the Google Maps loader if you haven't already:
+
+```bash
+npm install @googlemaps/js-api-loader polyline-simplify
+```
 
 ```js
+import { Loader } from '@googlemaps/js-api-loader';
 import simplify from 'polyline-simplify';
 
-function renderSimplifiedGoogleMapsPath(map, rawLatLngs, checkpointIndices) {
+const loader = new Loader({
+  apiKey: 'YOUR_GOOGLE_MAPS_API_KEY',
+  version: 'weekly'
+});
+
+const rawRoute = [
+  { lat: 37.7749, lng: -122.4194 },
+  { lat: 37.7753, lng: -122.4182 },
+  // ...thousands of GPS points
+  { lat: 37.8044, lng: -122.2712 }
+];
+
+// Optional: keep specific indices (e.g. pickup & dropoff stops)
+const stopIndices = [0, 120, 450];
+
+async function initMap() {
+  const { Map } = await loader.importLibrary('maps');
+
+  const map = new Map(document.getElementById('map'), {
+    center: rawRoute[0],
+    zoom: 12
+  });
+
+  const polyline = new google.maps.Polyline({
+    geodesic: true,
+    strokeColor: '#1a73e8',
+    strokeWeight: 4,
+    map
+  });
+
+  function updatePolyline() {
     const zoom = map.getZoom() ?? 12;
 
-    const simplifiedPath = simplify(rawLatLngs, {
-        zoom,
-        pixelTolerance: 1.5,
-        minZoom: 3,
-        maxZoom: 19,
-        preserveIndices: checkpointIndices,
-        maxPoints: 2000
+    const simplifiedPath = simplify(rawRoute, {
+      zoom,
+      pixelTolerance: 1.5,       // smooth within ~1.5px on screen
+      preserveIndices: stopIndices,
+      maxPoints: 2000            // safety cap for very long routes
     });
 
-    const polyline = new google.maps.Polyline({
-        path: simplifiedPath,
-        geodesic: true,
-        strokeColor: '#1a73e8',
-        strokeWeight: 4,
-        map
-    });
+    polyline.setPath(simplifiedPath);
+  }
 
-    return polyline;
+  // Draw initial path and re-simplify whenever the user zooms
+  updatePolyline();
+  map.addListener('zoom_changed', updatePolyline);
+}
+
+initMap();
+```
+
+> **Tip for encoded Google Maps polylines:** If you use `google.maps.geometry.encoding.decodePath(encodedString)`, it returns `google.maps.LatLng` instances (where `lat()` and `lng()` are methods, not numbers). Convert them once with `.map((p) => p.toJSON())` before passing to `simplify()`.
+
+### 2. React + Google Maps (`@react-google-maps/api`)
+
+```jsx
+import { useMemo, useRef, useState } from 'react';
+import { GoogleMap, Polyline, useJsApiLoader } from '@react-google-maps/api';
+import simplify from 'polyline-simplify';
+
+export default function RouteMap({ rawRoute, stopIndices = [] }) {
+  const { isLoaded } = useJsApiLoader({
+    googleMapsApiKey: 'YOUR_GOOGLE_MAPS_API_KEY'
+  });
+
+  const mapRef = useRef(null);
+  const [zoom, setZoom] = useState(12);
+
+  const simplifiedPath = useMemo(() => {
+    return simplify(rawRoute, {
+      zoom,
+      pixelTolerance: 1.5,
+      preserveIndices: stopIndices,
+      maxPoints: 2000
+    });
+  }, [rawRoute, stopIndices, zoom]);
+
+  if (!isLoaded) return <div>Loading map...</div>;
+
+  return (
+    <GoogleMap
+      mapContainerStyle={{ width: '100%', height: '500px' }}
+      center={rawRoute[0]}
+      zoom={zoom}
+      onLoad={(map) => {
+        mapRef.current = map;
+      }}
+      onZoomChanged={() => {
+        if (mapRef.current) {
+          setZoom(mapRef.current.getZoom());
+        }
+      }}
+    >
+      <Polyline
+        path={simplifiedPath}
+        options={{
+          strokeColor: '#1a73e8',
+          strokeWeight: 4,
+          geodesic: true
+        }}
+      />
+    </GoogleMap>
+  );
 }
 ```
 
-### Leaflet Integration Example
+### Using with Leaflet
 
-Leaflet accepts `{ lat, lng }` objects directly (`L.polyline(latLngs)`):
+Leaflet also accepts `{ lat, lng }` directly:
 
 ```js
 import L from 'leaflet';
 import simplify from 'polyline-simplify';
 
-function updateLeafletRoute(map, layerGroup, rawLatLngs, waypointIndices) {
-    layerGroup.clearLayers();
+function updateRoute(map, routeLayer, rawRoute, stopIndices) {
+  routeLayer.clearLayers();
 
-    const simplified = simplify(rawLatLngs, {
-        zoom: map.getZoom(),
-        pixelTolerance: 1.5,
-        preserveIndices: waypointIndices,
-        maxPoints: 2500
-    });
+  const simplified = simplify(rawRoute, {
+    zoom: map.getZoom(),
+    pixelTolerance: 1.5,
+    preserveIndices: stopIndices,
+    maxPoints: 2500
+  });
 
-    L.polyline(simplified, { color: '#2563eb', weight: 4 }).addTo(layerGroup);
+  L.polyline(simplified, { color: '#2563eb', weight: 4 }).addTo(routeLayer);
 }
 
-// Re-simplify cleanly when zoom changes
-map.on('zoomend', () => updateLeafletRoute(map, routeLayer, rawRoute, waypoints));
+map.on('zoomend', () => updateRoute(map, routeLayer, rawRoute, stopIndices));
+```
+
+---
+
+## Feature Guide
+
+### 1. Zoom-Aware Simplification
+
+Pass `zoom` (and optionally `pixelTolerance`) so the curve automatically adapts to how far in or out the user is looking:
+
+```js
+// Zoomed out (country/region view): fewer points
+const overview = simplify(gpsRoute, { zoom: 6, pixelTolerance: 1.5 });
+
+// Zoomed in (street view): more detail
+const detailed = simplify(gpsRoute, { zoom: 16, pixelTolerance: 1.5 });
+```
+
+You can also clamp the zoom range with `minZoom` (default `0`) and `maxZoom` (default `22`).
+
+### 2. Keep Important Points (`preserveIndices`)
+
+Make sure key stops, turns, or checkpoints are never removed:
+
+```js
+const simplified = simplify(points, {
+  tolerance: 5,
+  preserveIndices: [0, 120, 350, 720, 999]
+});
+```
+
+- The first (`0`) and last (`points.length - 1`) points are always kept.
+- Duplicate or unsorted indices are handled safely without mutating your array.
+- Invalid or out-of-range indices throw a clear `TypeError` or `RangeError`.
+
+### 3. Cap Maximum Points (`maxPoints`)
+
+Limit the output to at most `N` points while keeping the most important corners and bends:
+
+```js
+// Simplify with tolerance first, then trim to at most 2,000 points if still larger
+const capped = simplify(largeRoute, {
+  tolerance: 2,
+  maxPoints: 2000
+});
+
+// Or skip tolerance and reduce directly to at most 500 points
+const directCap = simplify(largeRoute, {
+  maxPoints: 500
+});
+```
+
+> If the number of mandatory points (first + last + unique `preserveIndices`) is greater than `maxPoints`, `simplify` throws a `RangeError` rather than silently dropping required points.
+
+### 4. Combining All Options
+
+```js
+const simplified = simplify(gpsRoute, {
+  zoom: 14,
+  pixelTolerance: 1.5,
+  preserveIndices: [0, 100, 500, 999],
+  maxPoints: 2000
+});
 ```
 
 ---
@@ -212,126 +279,93 @@ map.on('zoomend', () => updateLeafletRoute(map, routeLayer, rawRoute, waypoints)
 
 ### `simplify(points, tolerance?, highQuality?)`
 
-Backward-compatible positional signature.
+Classic `simplify-js` positional signature.
 
 - `points`: Array of `{ x, y }` objects.
-- `tolerance` *(number, default `1`)*: Distance threshold in point coordinate units. Must be finite and `>= 0`.
-- `highQuality` *(boolean, default `false`)*: Set to `true` to skip the radial-distance pre-pass and run pure RDP.
-- **Returns**: New array containing a subset of original point references.
+- `tolerance` *(number, default `1`)*: Distance threshold in the same units as your points (`>= 0`).
+- `highQuality` *(boolean, default `false`)*: Set to `true` to skip the fast radial-distance pre-pass and run pure Ramer-Douglas-Peucker.
 
 ### `simplify(points, options)`
 
-Configuration-object signature.
+Options-object signature:
 
-| Option | Type | Default | Description |
+| Option | Type | Default | What it does |
 | --- | --- | --- | --- |
-| `tolerance` | `number` | `1` *(when no `zoom` or `maxPoints`)* | Explicit coordinate-space tolerance. If provided, overrides automatic `zoom` / `pixelTolerance` calculation. |
-| `highQuality` | `boolean` | `false` | Skips radial-distance pre-processing when `true`. |
-| `zoom` | `number` | `undefined` | Map zoom level (`>= 0`). Enables zoom-aware simplification. |
-| `minZoom` | `number` | `0` | Lower bound to clamp `zoom`. |
-| `maxZoom` | `number` | `22` | Upper bound to clamp `zoom`. |
-| `pixelTolerance` | `number` | `1` | Simplification threshold in pixels when `zoom` is set. Throws if provided without `zoom`. |
-| `coordinateSystem` | `'geographic' \| 'projected'` | `'geographic'` | Coordinate interpretation when `zoom` is set. |
-| `tileSize` | `number` | `256` | Tile size in pixels (`256` or `512`). |
-| `worldSize` | `number` | `40075016.68557849` | World extent in coordinate units for `'projected'` mode (defaults to EPSG:3857 circumference in meters). |
-| `preserveIndices` | `number[]` | `undefined` | Mandatory point indices to keep. Always includes `0` and `points.length - 1`. |
-| `maxPoints` | `number` | `undefined` | Maximum allowed output length (positive integer `>= 1`). |
+| `tolerance` | `number` | `1` *(if no `zoom` or `maxPoints`)* | Explicit distance threshold. Overrides `zoom` / `pixelTolerance` if both are set. |
+| `highQuality` | `boolean` | `false` | Skips radial-distance pre-filtering when `true`. |
+| `zoom` | `number` | `undefined` | Enables zoom-aware simplification (`>= 0`). |
+| `minZoom` | `number` | `0` | Minimum zoom clamp. |
+| `maxZoom` | `number` | `22` | Maximum zoom clamp. |
+| `pixelTolerance` | `number` | `1` | Screen-space threshold in pixels (requires `zoom`). |
+| `coordinateSystem` | `'geographic' \| 'projected'` | `'geographic'` | Use `'geographic'` for lat/lng degrees, `'projected'` for meters/planar XY. |
+| `tileSize` | `number` | `256` | Map tile size in pixels (`256` or `512`). |
+| `worldSize` | `number` | `40075016.68557849` | World extent for `'projected'` mode (defaults to Web Mercator meters). |
+| `preserveIndices` | `number[]` | `undefined` | Indices that must be kept in the output. |
+| `maxPoints` | `number` | `undefined` | Hard maximum number of points to return (`>= 1`). |
 
 ### Helper Functions
 
-- `simplify.latLngToPixel(point, zoom, tileSize = 256)` (also named export `latLngToPixel`): Converts `{ x: lng, y: lat }`, `{ lat, lng }`, or `{ lat, lon }` to Web Mercator pixel `{ x, y }`.
-- `simplify.getToleranceForZoom(zoom, options)` (also named export `getToleranceForZoom`): Computes coordinate tolerance for `'projected'` mode (or approximate degree tolerance at `options.latitude` for `'geographic'` mode).
+Both helpers are attached to `simplify` and also available as named ESM exports:
 
-### Precedence & Validation Rules
-
-1. **Tolerance vs Zoom**: If `tolerance` is explicitly passed alongside `zoom`, `tolerance` takes precedence. If neither `tolerance`, `zoom`, nor `maxPoints` is passed, `tolerance` defaults to `1`. If only `maxPoints` is passed, no initial tolerance pass is skipped/applied; reduction stops directly at `maxPoints`.
-2. **Zoom Bounds**: `zoom` must be finite and `>= 0`; values below `minZoom` or above `maxZoom` are clamped to `[minZoom, maxZoom]`.
-3. **Mandatory Points vs `maxPoints`**: When `mandatoryCount > maxPoints`, `simplify` throws a `RangeError`.
-4. **Immutability**: Neither `points` nor `preserveIndices` is mutated.
+- `latLngToPixel(point, zoom, tileSize = 256)` — Converts `{ lat, lng }`, `{ lat, lon }`, or `{ x: lng, y: lat }` to Web Mercator `{ x, y }` pixel coordinates.
+- `getToleranceForZoom(zoom, options)` — Returns the coordinate tolerance for a zoom level (in world units for `'projected'`, or approximate degrees at `options.latitude` for `'geographic'`).
 
 ---
 
-## Supported Coordinate Systems & Limitations
+## Supported Point Formats
 
-### `'geographic'` (Default for `zoom`)
-- Expects WGS84 longitude/latitude in degrees (`{ x: lng, y: lat }`, `{ lat, lng }`, or `{ lat, lon }`).
-- **Why degrees are not used uniformly**: At latitude 60°, 1° of latitude spans roughly twice as many Web Mercator pixels as 1° of longitude. Instead of treating degrees as uniform planar distances, `polyline-simplify` projects every coordinate to Web Mercator pixel space `(px, py)` at the clamped zoom level, runs simplification using `pixelTolerance` in true pixel space, and maps surviving indices back to your original point objects.
-- **Limitations**: Latitude is clamped to Web Mercator bounds (`±85.05112877980659°`), and antimeridian-crossing polylines (`179°` to `-179°`) should be unwrapped (`179°` to `181°`) beforehand.
+When using `zoom` in `'geographic'` mode (default), points can be any of:
 
-### `'projected'`
-- Expects planar coordinates `{ x, y }` (for example, EPSG:3857 meters, UTM, or custom world units with `worldSize` set).
-- Converts `pixelTolerance` via `tolerance = pixelTolerance * (worldSize / (tileSize * 2^effectiveZoom))`.
+- `{ lat, lng }` (Google Maps, Leaflet)
+- `{ lat, lon }`
+- `{ x: lng, y: lat }` (GeoJSON-style order)
 
----
+> **Notes on `'geographic'` mode:**
+> - Coordinates are projected to Web Mercator pixels at your zoom level before measuring distances, so high latitudes don't get distorted.
+> - Latitudes are clamped to Web Mercator bounds (`±85.05112877980659°`).
+> - If a line crosses the antimeridian (`179°` to `-179°`), unwrap longitudes (`179°` to `181°`) beforehand.
 
-## Algorithmic Changes & Performance
-
-### Summary of Algorithmic Changes
-1. **Stack-safe Iterative RDP**: For inputs larger than 4,096 points, `simplifyDouglasPeucker` switches from recursion to an explicit index stack + `Uint8Array` marker array, preventing `RangeError: Maximum call stack size exceeded` on 100k–500k point curves while producing identical output.
-2. **Segment-wise Mandatory Integration**: When `preserveIndices` is provided, radial distance and RDP run independently on each sub-segment `[m_j, m_{j+1}]` so mandatory waypoints form true RDP baselines.
-3. **Top-Down Priority-Queue RDP (`maxPoints`)**: When output exceeds `maxPoints`, a binary max-heap expands segments in descending order of squared perpendicular deviation (`getSqSegDist`), always keeping mandatory points and stopping at `maxPoints` (or `maxSqDist === 0` if remaining points are strictly collinear).
-
-### Benchmark Results
-
-Measured with `node --expose-gc bench/bench.js` on Node.js `v24.12.0` (macOS):
-
-| Dataset | Scenario | Avg Time | Retained |
-| --- | --- | ---: | ---: |
-| 1,000 pts | Original Simplify.js (`tol=1`) | 0.090 ms | 525 |
-| 1,000 pts | `polyline-simplify` (`tol=1`) | 0.089 ms | 525 |
-| 1,000 pts | `polyline-simplify` (`tol=1, HQ`) | 0.090 ms | 525 |
-| 1,000 pts | `polyline-simplify` (`tol=1 + 4 mandatory`) | 0.085 ms | 526 |
-| 1,000 pts | `polyline-simplify` (`zoom=12, pxTol=1.5`) | 0.094 ms | 376 |
-| 10,000 pts | Original Simplify.js (`tol=1`) | 0.739 ms | 478 |
-| 10,000 pts | `polyline-simplify` (`tol=1`) | 0.644 ms | 478 |
-| 10,000 pts | `polyline-simplify` (`tol=1, HQ`) | 0.641 ms | 478 |
-| 10,000 pts | `polyline-simplify` (`tol=1 + 4 mandatory`) | 0.331 ms | 481 |
-| 10,000 pts | `polyline-simplify` (`maxPoints=2000 only`) | 1.130 ms | 2000 |
-| 10,000 pts | `polyline-simplify` (`zoom=12, pxTol=1.5`) | 0.503 ms | 365 |
-| 100,000 pts | Original Simplify.js (`tol=1`) | 1.516 ms | 485 |
-| 100,000 pts | Original Simplify.js (`tol=1, HQ`) | 6.864 ms | 482 |
-| 100,000 pts | `polyline-simplify` (`tol=1`) | 1.778 ms | 485 |
-| 100,000 pts | `polyline-simplify` (`tol=1, HQ`) | 4.780 ms | 482 |
-| 100,000 pts | `polyline-simplify` (`tol=1 + 4 mandatory`) | 0.697 ms | 484 |
-| 100,000 pts | `polyline-simplify` (`tol=0.01, max=2000`) | 8.627 ms | 2000 |
-| 100,000 pts | `polyline-simplify` (`maxPoints=2000 only`) | 6.115 ms | 2000 |
-| 100,000 pts | `polyline-simplify` (`zoom=12, pxTol=1.5`) | 3.610 ms | 364 |
-| 500,000 pts | Original Simplify.js (`tol=1`) | 2.063 ms | 484 |
-| 500,000 pts | Original Simplify.js (`tol=1, HQ`) | 37.284 ms | 477 |
-| 500,000 pts | `polyline-simplify` (`tol=1`) | 1.738 ms | 484 |
-| 500,000 pts | `polyline-simplify` (`tol=1, HQ`) | 25.801 ms | 477 |
-| 500,000 pts | `polyline-simplify` (`tol=1 + 4 mandatory`) | 1.473 ms | 476 |
-| 500,000 pts | `polyline-simplify` (`tol=0.01, max=2000`) | 41.612 ms | 2000 |
-| 500,000 pts | `polyline-simplify` (`maxPoints=2000 only`) | 32.250 ms | 2000 |
-| 500,000 pts | `polyline-simplify` (`zoom=12, pxTol=1.5`) | 22.100 ms | 372 |
+For planar/meter coordinates (e.g., EPSG:3857, UTM, or canvas pixels), pass `{ x, y }` points with `coordinateSystem: 'projected'`.
 
 ---
 
-## Migration Guide from `simplify-js`
+## Migrating from `simplify-js`
 
-1. Replace the package import:
+1. Swap the package import:
 
 ```diff
 - import simplify from 'simplify-js';
 + import simplify from 'polyline-simplify';
 ```
 
-2. All existing calls remain unchanged and produce identical results:
+2. All existing `simplify(points, tolerance, highQuality)` calls work identically.
+3. Add `zoom`, `preserveIndices`, or `maxPoints` only where you need them.
 
-```js
-simplify(points, tolerance, highQuality);
-```
+---
 
-3. Opt into new features incrementally via the options object:
+## Performance
 
-```js
-simplify(points, {
-    zoom: 12,
-    pixelTolerance: 1.5,
-    preserveIndices: [0, 42, points.length - 1],
-    maxPoints: 1500
-});
-```
+`polyline-simplify` matches `simplify-js` speed on normal inputs and uses an iterative algorithm above 4,096 points so very large routes (100k–500k+ points) never hit call-stack overflow errors.
+
+<details>
+<summary>Benchmark results (Node.js v24.12.0, macOS)</summary>
+
+| Dataset | Scenario | Avg Time | Retained |
+| --- | --- | ---: | ---: |
+| 1,000 pts | Original Simplify.js (`tol=1`) | 0.090 ms | 525 |
+| 1,000 pts | `polyline-simplify` (`tol=1`) | 0.089 ms | 525 |
+| 1,000 pts | `polyline-simplify` (`zoom=12, pxTol=1.5`) | 0.094 ms | 376 |
+| 10,000 pts | Original Simplify.js (`tol=1`) | 0.739 ms | 478 |
+| 10,000 pts | `polyline-simplify` (`tol=1`) | 0.644 ms | 478 |
+| 10,000 pts | `polyline-simplify` (`maxPoints=2000`) | 1.130 ms | 2000 |
+| 100,000 pts | Original Simplify.js (`tol=1`) | 1.516 ms | 485 |
+| 100,000 pts | `polyline-simplify` (`tol=1`) | 1.778 ms | 485 |
+| 100,000 pts | `polyline-simplify` (`zoom=12, pxTol=1.5`) | 3.610 ms | 364 |
+| 500,000 pts | Original Simplify.js (`tol=1`) | 2.063 ms | 484 |
+| 500,000 pts | `polyline-simplify` (`tol=1`) | 1.738 ms | 484 |
+| 500,000 pts | `polyline-simplify` (`zoom=12, pxTol=1.5`) | 22.100 ms | 372 |
+
+</details>
 
 ---
 
